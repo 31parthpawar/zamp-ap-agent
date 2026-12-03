@@ -26,6 +26,10 @@ export const CONFIG = {
 
   // Vendor check (stage 3)
   nameSimilarityThreshold: 0.85, // GSTIN not on record + name ≥ this similar to a known vendor → impersonation
+  nameVariantThreshold: 0.6, // GSTIN on record: name ≥ this similar (or contains the other) = "slightly different" (Minor), below = Major
+
+  // 3-way match (stage 5)
+  rateTolerance: 0.01, // unit rate vs PO rate (₹); quantities are exact
 
   // Duplicate check (stage 6)
   duplicateLookbackDays: 90,
@@ -34,11 +38,16 @@ export const CONFIG = {
   // Queue / streaming
   queueTickMs: 1500, // client QueueRunner poll interval
   streamPollMs: 400, // SSE route DB poll interval
+  messagePacingMs: 250, // pause after each live step message so the run is watchable (queue runs only, not re-runs)
 
   // AI
   gemini: {
-    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash',
+    // Used only if the primary is overloaded/unavailable (503/429). Pinned versions, never "latest" aliases.
+    fallbackModels: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
     temperature: 0,
+    callTimeoutMs: 30_000, // per request
+    totalBudgetMs: 60_000, // across retries / fallbacks, so a run finishes inside the 120 s function limit
   },
 
   storageBucket: 'invoices',

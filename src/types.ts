@@ -291,3 +291,63 @@ export interface AuditEntry {
 }
 
 export type QueueState = 'running' | 'paused';
+
+// ---------- API response shapes (contract between UI and API routes) ----------
+
+/** GET /api/queue */
+export interface QueueSnapshot {
+  state: QueueState;
+  processing: InvoiceRecord | null;
+  queued: InvoiceRecord[]; // in queue order
+}
+
+/** GET /api/invoices/[id] */
+export interface InvoiceDetail {
+  invoice: InvoiceRecord;
+  vendor: Vendor | null;
+  audit: AuditEntry[];
+  pdf_url: string | null; // GET /api/invoices/[id]/pdf (inline PDF), null if no file
+  duplicate_of: Pick<InvoiceRecord, 'id' | 'file_name' | 'invoice_number' | 'invoice_date' | 'total_amount' | 'status'> | null;
+}
+
+/** GET /api/dashboard */
+export interface DashboardStats {
+  processed: number; // invoices that finished the pipeline
+  auto_approved: number; // Approved / Approved with note / Partially approved without clerk action
+  auto_approved_pct: number; // 0–100
+  on_hold: Record<ReviewList, number>;
+  awaiting_manager: number;
+  money_stopped: { duplicates: number; fraud: number; total: number }; // ₹ totals
+  by_status: Partial<Record<InvoiceStatus, number>>;
+}
+
+/** GET /api/vendors */
+export interface VendorsPayload {
+  vendors: Vendor[];
+  bank_accounts: VendorBankAccount[];
+  items: VendorItem[];
+}
+
+/** GET /api/pos */
+export interface PosPayload {
+  pos: (PurchaseOrder & { vendor_name: string })[];
+  lines: PoLine[];
+  grns: Grn[];
+  grn_lines: GrnLine[];
+}
+
+/** samples/manifest.json (served at /samples/manifest.json) */
+export interface SampleInfo {
+  file: string;
+  title: string;
+  description: string;
+  expected_status: InvoiceStatus;
+  expected_review_list: ReviewList | null;
+  run_after: string | null;
+}
+
+/** POST /api/invoices/[id]/edit body: changed scalar fields and/or full replacement lines. */
+export interface EditRequest {
+  fields?: Partial<Record<ExtractedFieldKey, string | number | null>>;
+  lines?: ExtractedLine[];
+}
