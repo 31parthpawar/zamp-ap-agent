@@ -21,15 +21,18 @@ export async function GET(req: Request, { params }: IdCtx) {
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       let last = '';
+      let lastSent = Date.now();
       try {
         while (!req.signal.aborted && Date.now() < deadline) {
           const { data } = await db().from('invoices').select('*').eq('id', id).maybeSingle();
           if (!data) { send('error', { error: 'Invoice not found' }); break; }
           const rec = toRecord(data);
           const key = JSON.stringify([rec.status, rec.stages, rec.score, rec.explanation]);
-          if (key !== last) { send('invoice', rec); last = key; }
+          if (key !== last) { send('invoice', rec); last = key; lastSent = Date.now(); }
+          else if (Date.now() - lastSent > 5000) { send('ping', {}); lastSent = Date.now(); } // keeps the client's fallback poll quiet
           if (!ACTIVE.has(rec.status)) { send('done', { status: rec.status }); break; }
-          await sleep(CONFIG.streamPollMs);
+          // Waiting behind other invoices changes nothing for a while: check less often
+          await sleep(rec.status === 'Queued' ? CONFIG.streamPollMs * 4 : CONFIG.streamPollMs);
         }
       } catch (e) {
         send('error', { error: (e as Error).message });

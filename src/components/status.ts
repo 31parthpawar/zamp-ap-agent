@@ -24,7 +24,7 @@ export const toneDot: Record<Tone, string> = {
 
 export const listTone: Record<ReviewList, Tone> = { Critical: 'red', Major: 'orange', 'Low score': 'yellow' };
 
-export const severityTone: Record<Severity, Tone> = { Critical: 'red', Major: 'orange', Minor: 'amber' };
+export const severityTone: Record<Severity, Tone> = { Critical: 'red', Major: 'orange', Minor: 'amber', Info: 'blue' };
 
 export function statusTone(status: InvoiceStatus, list?: ReviewList | null): Tone {
   switch (status) {

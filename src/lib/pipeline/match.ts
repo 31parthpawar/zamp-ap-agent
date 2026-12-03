@@ -102,7 +102,7 @@ export function match(inv: ExtractedInvoice, vendor: Vendor | null, md: MasterDa
     const issues: string[] = [];
     let severity = null as Severity | null;
     let approveQty = invQty;
-    const rank: Record<Severity, number> = { Minor: 1, Major: 2, Critical: 3 };
+    const rank: Record<Severity, number> = { Info: 0, Minor: 1, Major: 2, Critical: 3 };
     const bump = (s: Severity) => { if (!severity || rank[s] > rank[severity]) severity = s; };
 
     // Rate
@@ -125,6 +125,12 @@ export function match(inv: ExtractedInvoice, vendor: Vendor | null, md: MasterDa
       approveQty = Math.max(0, billable);
       r.partial = true;
       issues.push(`Partial: ${qty(approveQty)} of ${qty(invQty)} billable`);
+      // Info only (no points, no block) — listed on the decision card so the held amount is explained
+      r.reasons.push({
+        code: 'PARTIAL_DELIVERY', severity: 'Info', stage: 'match',
+        message: `Line ${i + 1}: invoiced ${qty(invQty)} but only ${qty(billable)} delivered and not yet billed (${qty(accepted)} accepted − ${qty(pl.qty_billed)} billed). ${po.po_number} is paid per delivery, so ${qty(approveQty)} are approved and ${qty(invQty - approveQty)} held until delivered.`,
+        expected: `≤ ${qty(billable)} (billable now)`, found: qty(invQty), field: 'lines',
+      });
       r.checks.push({ name: `Line ${i + 1} qty ≤ billable now`, passed: false, severity: null, expected: `≤ ${qty(billable)}`, found: `${qty(invQty)} → approve ${qty(approveQty)}, hold ${qty(invQty - approveQty)}` });
     } else {
       issues.push(`${qty(invQty - billable)} not yet received (paid on full order)`); bump('Minor');

@@ -129,15 +129,24 @@ export function applyConfidenceRules(inv: ExtractedInvoice, pdf: PdfText): Confi
 
 // ---------- Cached extraction ----------
 
+export interface ExtractionResult {
+  raw: ExtractedInvoice | null;
+  fromCache: boolean;
+  attempts: number;
+  model?: string;
+  error?: string;
+  notInvoice?: string; // set when the model says the document is not an invoice (value = what it looks like)
+}
+
+type CachedExtraction = ExtractedInvoice & { _model?: string; _not_invoice?: string };
+
 /** Model extraction for this file, from cache if seen before (same file = same extraction). */
-export async function extractWithCache(
-  fileHash: string,
-  bytes: Uint8Array,
-): Promise<{ raw: ExtractedInvoice | null; fromCache: boolean; attempts: number; model?: string; error?: string }> {
+export async function extractWithCache(fileHash: string, bytes: Uint8Array): Promise<ExtractionResult> {
   const sb = db();
   const { data: hit } = await sb.from('extraction_cache').select('extracted').eq('file_hash', fileHash).maybeSingle();
   if (hit?.extracted) {
-    const { _model, ...inv } = hit.extracted as ExtractedInvoice & { _model?: string };
+    const { _model, _not_invoice, ...inv } = hit.extracted as CachedExtraction;
+    if (_not_invoice) return { raw: null, fromCache: true, attempts: 0, model: _model, notInvoice: _not_invoice };
     return { raw: inv as ExtractedInvoice, fromCache: true, attempts: 0, model: _model };
   }
 
@@ -147,6 +156,13 @@ export async function extractWithCache(
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const { raw, model } = await geminiExtract(b64);
+      // Not an invoice → a valid answer, not a failure: cache it and don't retry
+      const r = raw as { is_invoice?: unknown; document_type?: unknown } | null;
+      if (r && r.is_invoice === false) {
+        const docType = String(r.document_type ?? '').trim() || 'unknown document';
+        await sb.from('extraction_cache').upsert({ file_hash: fileHash, extracted: { _not_invoice: docType, _model: model } });
+        return { raw: null, fromCache: false, attempts: attempt, model, notInvoice: docType };
+      }
       const inv = normaliseExtraction(raw);
       if (inv) {
         await sb.from('extraction_cache').upsert({ file_hash: fileHash, extracted: { ...inv, _model: model } });

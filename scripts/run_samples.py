@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.request
 import uuid
 
@@ -46,9 +47,15 @@ def run_pass(base, entries, verbose):
     results = []
     for e in entries:
         inv_id = upload(base, os.path.join(SAMPLES, e["file"]))
-        for _ in range(5):
+        # Tick until this invoice is final. An open browser tab may claim it first
+        # (claim_next_invoice serialises claims), so wait on the status, not on our own tick.
+        deadline = time.time() + 240
+        while time.time() < deadline:
             if call(base, "POST", "/api/queue/tick").get("processed") == inv_id:
                 break
+            if call(base, "GET", f"/api/invoices/{inv_id}")["invoice"]["status"] not in ("Queued", "Processing"):
+                break
+            time.sleep(1)
         inv = call(base, "GET", f"/api/invoices/{inv_id}")["invoice"]
         ok = inv["status"] == e["expected_status"] and inv.get("review_list") == e.get("expected_review_list")
         codes = ",".join(f"{r['severity'][0]}:{r['code']}" for r in inv["reason_codes"]) or "-"

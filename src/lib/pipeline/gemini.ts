@@ -23,35 +23,37 @@ const baseConfig = (m: string) => ({
   seed: 7,
   // Minimal thinking: faster and more repeatable for read-and-copy work
   thinkingConfig: m.includes('2.5') ? { thinkingBudget: 0 } : { thinkingLevel: ThinkingLevel.LOW },
-  httpOptions: { timeout: CONFIG.gemini.callTimeoutMs }, // a stalled call fails over instead of hanging the run
 });
 
+// Overload / rate limit / timeout / network → try the next model. Anything else (bad key, bad request) is thrown.
 const isTransient = (e: unknown) => /\b(429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand|fetch failed|ECONNRESET|timeout|timed out|abort/i.test(String((e as Error)?.message ?? e));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Calls Gemini, moving to the next model on transient errors (overload, rate limit, network).
- * Non-transient errors are thrown immediately. Returns the text and which model answered.
+ * Calls Gemini once per model, in order: primary (12 s limit), then the pinned fallbacks.
+ * On a transient error (429, 503, timeout…) it moves to the next model immediately — no retry
+ * on the same model. Non-transient errors are thrown. Returns the text and which model answered.
  */
 async function generate(build: (model: string) => GenerateContentParameters): Promise<{ text: string; model: string }> {
   let lastErr: unknown;
   const deadline = Date.now() + CONFIG.gemini.totalBudgetMs; // stay inside the serverless time limit
   for (const m of models()) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (Date.now() > deadline) break;
-      try {
-        const res = await ai().models.generateContent(build(m));
-        const text = res.text;
-        if (!text) throw new Error('empty model response');
-        return { text, model: m };
-      } catch (e) {
-        lastErr = e;
-        if (!isTransient(e)) throw e;
-        if (attempt === 0) await sleep(800);
-      }
+    const left = deadline - Date.now();
+    if (left <= 1000) break;
+    const limit = m === CONFIG.gemini.model ? CONFIG.gemini.primaryTimeoutMs : CONFIG.gemini.fallbackTimeoutMs;
+    try {
+      const req = build(m);
+      // A stalled call fails over instead of hanging the run
+      req.config = { ...req.config, httpOptions: { timeout: Math.min(limit, left) } };
+      const res = await ai().models.generateContent(req);
+      const text = res.text;
+      if (!text) throw new Error('empty model response');
+      return { text, model: m };
+    } catch (e) {
+      lastErr = e;
+      if (!isTransient(e)) throw e;
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr ?? 'all Gemini models failed'));
 }
 
 // ---------- Extraction ----------
@@ -96,6 +98,8 @@ export const EXTRACTION_FIELDS = Object.keys(FIELDS);
 const EXTRACTION_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
+    is_invoice: { type: Type.BOOLEAN, description: 'true if this document is a tax invoice / bill from a seller asking for payment' },
+    document_type: { type: Type.STRING, description: 'What the document is, in 2–4 words, e.g. "tax invoice", "purchase order", "delivery challan", "letter"' },
     ...FIELDS,
     lines: {
       type: Type.ARRAY,
@@ -114,10 +118,12 @@ const EXTRACTION_SCHEMA: Schema = {
       },
     },
   },
-  required: [...Object.keys(FIELDS), 'lines'],
+  required: ['is_invoice', 'document_type', ...Object.keys(FIELDS), 'lines'],
 };
 
 const EXTRACTION_PROMPT = `You extract data from one Indian GST tax invoice (PDF). Return JSON matching the schema.
+First decide is_invoice: true if the document is a tax invoice or bill from a seller asking for payment (scanned or photographed invoices count).
+Set is_invoice to false only if it is clearly something else (purchase order, quotation, delivery challan, receipt, statement, letter, CV, etc.); then fill document_type and leave the other fields null.
 Rules:
 - Copy text values EXACTLY as printed (same characters, punctuation and case). Do not correct or reformat them.
 - If a value is not printed on the document, return null. NEVER guess or infer — especially PO number, bank account, IFSC and GSTINs.

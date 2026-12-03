@@ -48,7 +48,8 @@ export type ExtractedFieldKey = Exclude<keyof ExtractedInvoice, 'lines'>;
 
 // ---------- Checks and reason codes ----------
 
-export type Severity = 'Critical' | 'Major' | 'Minor';
+/** Info = rule that fired but costs no points and doesn't block (e.g. partial delivery hold). */
+export type Severity = 'Critical' | 'Major' | 'Minor' | 'Info';
 
 export type StageName = 'upload' | 'read' | 'vendor' | 'validate' | 'match' | 'duplicate' | 'decide';
 

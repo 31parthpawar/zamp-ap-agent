@@ -36,8 +36,10 @@ export const CONFIG = {
   splitInvoiceMaxDaysApart: 30, // "close dates" for the split-invoice rule
 
   // Queue / streaming
-  queueTickMs: 1500, // client QueueRunner poll interval
-  streamPollMs: 400, // SSE route DB poll interval
+  uiPollActiveMs: 2500, // shell refresh while an invoice is queued / processing (visible tab only)
+  uiPollIdleMs: 30_000, // shell refresh when the queue is empty (only to notice other tabs' changes)
+  queueBusyBackoffMs: 4000, // QueueRunner wait after a tick found nothing to claim
+  streamPollMs: 400, // SSE route DB poll interval while processing (×4 while still queued)
   messagePacingMs: 250, // pause after each live step message so the run is watchable (queue runs only, not re-runs)
 
   // AI
@@ -46,8 +48,9 @@ export const CONFIG = {
     // Used only if the primary is overloaded/unavailable (503/429). Pinned versions, never "latest" aliases.
     fallbackModels: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
     temperature: 0,
-    callTimeoutMs: 30_000, // per request
-    totalBudgetMs: 60_000, // across retries / fallbacks, so a run finishes inside the 120 s function limit
+    primaryTimeoutMs: 12_000, // primary model gets 12 s, then we fail over
+    fallbackTimeoutMs: 30_000, // per request on a fallback model
+    totalBudgetMs: 60_000, // across all models, so a run finishes inside the 120 s function limit
   },
 
   storageBucket: 'invoices',

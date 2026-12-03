@@ -51,6 +51,25 @@ export async function runInvoice(id: string, mode: 'full' | 'recheck'): Promise<
       : `Text layer found (${pdf.chars.toLocaleString('en-IN')} characters) — text PDF; every value will be checked against the text`);
     await t.msg(`Sending PDF to Gemini (${CONFIG.gemini.model}, temperature 0, JSON schema)…`);
     const res = await extractWithCache(row.file_hash, bytes);
+    if (res.notInvoice) {
+      // Not an invoice: reject straight away — no retry, no checks
+      const via = res.fromCache ? ' (saved result for this file)' : res.model !== CONFIG.gemini.model ? ` (${CONFIG.gemini.model} was busy — used pinned fallback)` : '';
+      await t.msg(`${res.model ?? 'Model'}${via}: this document is not an invoice — it looks like a ${res.notInvoice}`, 'error');
+      await t.end('failed');
+      for (const s of ['vendor', 'validate', 'match', 'duplicate'] as const) await t.skip(s, 'Skipped — not an invoice');
+      await t.start('decide');
+      await t.msg('Rule: Not an invoice → Rejected (no checks run, no vendor email)', 'error');
+      await t.end('flagged');
+      await t.flush({
+        status: 'Rejected', review_list: null, pending_status: null, score: null, is_scan: isScan, extracted: emptyExtraction(),
+        error: 'Not an invoice', processed_at: new Date().toISOString(),
+        reason_codes: [{ code: 'NOT_AN_INVOICE', severity: 'Major', stage: 'read', message: `The uploaded document is not an invoice — it looks like a ${res.notInvoice}.`, expected: 'Tax invoice', found: res.notInvoice, field: null }],
+        explanation: `The uploaded file is not an invoice (it looks like a ${res.notInvoice}), so it was rejected without running any checks. Nothing will be paid.`,
+        next_action: 'No payment. If this really is an invoice, enter its fields manually in Review & edit and re-run checks; otherwise upload the correct document.',
+        vendor_email_draft: null, approved_amount: null, held_amount: null, match_table: null, matched_po: null, duplicate_of: null,
+      });
+      return;
+    }
     if (!res.raw) {
       await t.msg(`Model output invalid after ${plural(res.attempts, 'attempt')} (${res.error}) — needs manual entry`, 'error');
       await t.end('failed');

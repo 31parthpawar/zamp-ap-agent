@@ -81,9 +81,10 @@ export async function getInvoice(id: string): Promise<InvoiceDetail> {
 }
 
 /** Live updates for one invoice. Returns an unsubscribe function. */
-export function subscribeInvoice(id: string, onUpdate: (inv: InvoiceRecord) => void): () => void {
+export function subscribeInvoice(id: string, onUpdate: (inv: InvoiceRecord) => void, onPing?: () => void): () => void {
   if (USE_MOCK) return mock().subscribe(id, onUpdate);
   const es = new EventSource(`/api/invoices/${encodeURIComponent(id)}/stream`);
+  es.addEventListener('ping', () => onPing?.());
   es.addEventListener('invoice', (e) => {
     try {
       const inv = JSON.parse((e as MessageEvent<string>).data) as InvoiceRecord;

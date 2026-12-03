@@ -8,6 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Building2, ClipboardList, Info, Inbox, LayoutDashboard, ListChecks, Pause, Play, RotateCcw, ShieldCheck } from 'lucide-react';
 import type { InvoiceRecord, QueueSnapshot, ReviewList } from '@/types';
+import { CONFIG } from '@/config';
 import { USE_MOCK, getQueue, listInvoices, resetDemo, setQueueState } from '@/lib/api';
 import { QueueRunner } from './QueueRunner';
 import { Badge, Button, ConfirmDialog, cx } from './ui';
@@ -32,7 +33,8 @@ export function useApp(): AppData {
   return v;
 }
 
-const POLL_MS = 2500;
+const POLL_MS = CONFIG.uiPollActiveMs; // while an invoice is queued / processing
+const IDLE_POLL_MS = CONFIG.uiPollIdleMs; // nothing in the queue: only to notice changes made in another tab
 
 // ---------- Shell ----------
 
@@ -60,18 +62,29 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const active = !!queue && (!!queue.processing || queue.queued.length > 0);
+
+  // Poll fast only while something is queued/processing, slowly when idle, never while the tab is hidden.
+  // Clerk actions call refresh() directly, so idle polling only picks up changes from other tabs.
+  useEffect(() => {
+    const ms = active ? POLL_MS : IDLE_POLL_MS;
+    const tick = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const t = setInterval(tick, ms);
+    const onVis = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [refresh, active]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch on mount; state is set after the await
     void refresh();
-    const t = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(t);
   }, [refresh]);
 
   const value = useMemo(() => ({ queue, invoices, loadError, refresh, toast }), [queue, invoices, loadError, refresh, toast]);
 
   return (
     <Ctx.Provider value={value}>
-      <QueueRunner onProcessed={refresh} />
+      <QueueRunner queue={queue} onProcessed={refresh} />
       <div className="flex min-h-screen">
         <Sidebar invoices={invoices} />
         <div className="flex min-w-0 flex-1 flex-col">

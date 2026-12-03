@@ -16,7 +16,7 @@ const LISTS: { id: ReviewList; hint: string }[] = [
   { id: 'Low score', hint: 'No single blocker, but enough Minor issues to score below 70.' },
 ];
 
-const SEV_ORDER = { Critical: 0, Major: 1, Minor: 2 } as const;
+const SEV_ORDER = { Critical: 0, Major: 1, Minor: 2, Info: 3 } as const;
 
 function topReason(inv: InvoiceRecord) {
   return [...inv.reason_codes].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity])[0] ?? null;

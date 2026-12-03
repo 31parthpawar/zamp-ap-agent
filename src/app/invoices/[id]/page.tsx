@@ -48,22 +48,39 @@ export default function InvoicePage({ params }: PageProps<'/invoices/[id]'>) {
     if (t === 'run' || t === 'review' || t === 'audit') setTab(t);
   }, []);
 
-  // Live updates while the invoice is queued / processing.
+  // Live updates while the invoice is queued / processing. The stream closes itself when the run
+  // finishes; it is also closed while the tab is hidden and reopened (with a fresh load) on return.
   const live = inv ? !isFinal(inv.status) : false;
   useEffect(() => {
     if (!live) return;
-    const unsub = subscribeInvoice(id, (u) => {
+    let unsub: (() => void) | null = null;
+    const open = () => {
+      if (unsub) return;
       lastEvent.current = Date.now();
-      setInv(u);
-      if (isFinal(u.status)) void load(); // pick up audit + duplicate info
-    });
-    // Safety net: if the stream goes quiet (e.g. proxy buffering), poll the record.
+      unsub = subscribeInvoice(
+        id,
+        (u) => {
+          lastEvent.current = Date.now();
+          setInv(u);
+          if (isFinal(u.status)) void load(); // pick up audit + duplicate info
+        },
+        () => { lastEvent.current = Date.now(); },
+      );
+    };
+    const close = () => { unsub?.(); unsub = null; };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') { void load(); open(); } else close();
+    };
+    if (document.visibilityState === 'visible') open();
+    document.addEventListener('visibilitychange', onVis);
+    // Safety net: if the stream goes silent (no update or ping for 12 s, e.g. proxy buffering), poll the record.
     const t = setInterval(() => {
-      if (Date.now() - lastEvent.current > 6000) void load();
-    }, 3000);
+      if (unsub && Date.now() - lastEvent.current > 12_000) void load();
+    }, 4000);
     return () => {
-      unsub();
+      close();
       clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, [id, live, load]);
 

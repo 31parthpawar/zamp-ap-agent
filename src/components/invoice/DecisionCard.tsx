@@ -12,6 +12,7 @@ export function DecisionCard({ invoice, detail }: { invoice: InvoiceRecord; deta
   const scoreTone = invoice.score == null ? 'text-slate-400' : invoice.score >= 90 ? 'text-emerald-700' : invoice.score >= 70 ? 'text-amber-700' : 'text-red-700';
   const dup = detail?.duplicate_of ?? null;
   const partial = invoice.approved_amount != null && (invoice.held_amount ?? 0) > 0;
+  const noChecks = invoice.status === "Couldn't read"; // nothing ran, so never show "every check passed"
 
   return (
     <Card padded={false} className="overflow-hidden">
@@ -70,9 +71,11 @@ export function DecisionCard({ invoice, detail }: { invoice: InvoiceRecord; deta
       {/* Reason codes */}
       <div className="border-b border-slate-100 px-5 py-4">
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Checks that fired ({invoice.reason_codes.length})
+          Checks that fired{noChecks ? '' : ` (${invoice.reason_codes.length})`}
         </div>
-        {invoice.reason_codes.length === 0 ? (
+        {noChecks ? (
+          <p className="text-sm text-slate-600">No checks run — the invoice could not be read. Enter the fields in Review &amp; edit, then re-run checks.</p>
+        ) : invoice.reason_codes.length === 0 ? (
           <p className="text-sm text-emerald-700">No issues — every check passed.</p>
         ) : (
           <ul className="space-y-2.5">
