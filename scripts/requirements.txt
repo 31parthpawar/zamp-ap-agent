@@ -1,0 +1,4 @@
+reportlab>=4.0
+pillow>=10.0
+numpy>=1.24
+pypdfium2>=4.0

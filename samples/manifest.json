@@ -1,0 +1,82 @@
+[
+  {
+    "file": "01_happy_path.pdf",
+    "title": "Happy path",
+    "description": "Clean 3-line invoice from Kaveri Corrugated, exact match to PO-1001 and GRN-3001.",
+    "expected_status": "Approved",
+    "expected_review_list": null,
+    "run_after": null
+  },
+  {
+    "file": "02_split_part1.pdf",
+    "title": "Split invoice, part 1",
+    "description": "Bhavani Castings bills 50 of 100 units on PO-1002; GRN-3002 accepted 50.",
+    "expected_status": "Approved",
+    "expected_review_list": null,
+    "run_after": null
+  },
+  {
+    "file": "03_split_part2.pdf",
+    "title": "Split invoice, part 2",
+    "description": "Same PO, item and qty as #2 with a new number 10 days later; second GRN covers it (legit split).",
+    "expected_status": "Approved",
+    "expected_review_list": null,
+    "run_after": "02_split_part1.pdf"
+  },
+  {
+    "file": "04_duplicate_scan.pdf",
+    "title": "Duplicate (scanned copy)",
+    "description": "Scanned copy of #2 with the invoice number written as just \"42\"; no text layer.",
+    "expected_status": "Rejected",
+    "expected_review_list": null,
+    "run_after": "02_split_part1.pdf"
+  },
+  {
+    "file": "05_bank_changed.pdf",
+    "title": "Bank account changed",
+    "description": "Nilgiri Electro Controls: perfect match to PO-1005, but bank account and IFSC differ from record.",
+    "expected_status": "Needs review",
+    "expected_review_list": "Critical",
+    "run_after": null
+  },
+  {
+    "file": "06_lookalike_vendor.pdf",
+    "title": "Look-alike vendor",
+    "description": "\"Kaveri Corrugated Packing Solutions\" (~95% similar to a real vendor), GSTIN and bank not on record.",
+    "expected_status": "Needs review",
+    "expected_review_list": "Critical",
+    "run_after": null
+  },
+  {
+    "file": "07_scan_no_po.pdf",
+    "title": "Scan without PO number",
+    "description": "Photographed Raisina Safetywear invoice with no PO number anywhere; otherwise clean.",
+    "expected_status": "Needs review",
+    "expected_review_list": "Major",
+    "run_after": null
+  },
+  {
+    "file": "08_partial_delivery.pdf",
+    "title": "Partial delivery",
+    "description": "Purandar Fasteners bills all 100 boxes on per-delivery PO-1008; only 60 received and accepted.",
+    "expected_status": "Partially approved",
+    "expected_review_list": null,
+    "run_after": null
+  },
+  {
+    "file": "09_gst_error.pdf",
+    "title": "Wrong GST type",
+    "description": "Maharashtra vendor charges IGST 18% to a Maharashtra buyer instead of CGST 9% + SGST 9%.",
+    "expected_status": "Needs review",
+    "expected_review_list": "Major",
+    "run_after": null
+  },
+  {
+    "file": "10_over_limit.pdf",
+    "title": "Over approval limit",
+    "description": "Clean Raisina Safetywear invoice for exactly Rs. 7,50,000.00 against PO-1010.",
+    "expected_status": "Awaiting manager approval",
+    "expected_review_list": null,
+    "run_after": null
+  }
+]
